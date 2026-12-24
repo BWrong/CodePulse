@@ -110,3 +110,31 @@ test('切换范围和项目日期只动自己那个面板的状态', async () =>
     ['2026-01-02', '2026-01-02']
   )
 })
+
+test('pickPluginKey 优先按运行目录匹配，其次选 running 状态', () => {
+  const plugins = [
+    { pluginKey: 'bwrong.codepulse', status: 'running', panels: [{ id: 'dashboard' }] },
+    { pluginKey: 'local.codepulse', status: 'idle', panels: [{ id: 'dashboard' }] },
+    { pluginKey: 'other.plugin', status: 'running', panels: [{ id: 'dashboard' }] },
+  ]
+  assert.equal(
+    main.pickPluginKey(plugins, '/Users/test/Library/Application Support/orca/plugins/local.codepulse/abc123'),
+    'local.codepulse'
+  )
+  assert.equal(main.pickPluginKey(plugins, '/Users/test/CodePulse/orca'), 'bwrong.codepulse')
+  assert.equal(
+    main.pickPluginKey(
+      [
+        { pluginKey: 'local.codepulse', status: 'disabled', panels: [{ id: 'dashboard' }] },
+        { pluginKey: 'dev.codepulse', status: 'pending', panels: [{ id: 'dashboard' }] },
+        { pluginKey: 'bwrong.codepulse', status: 'idle', panels: [{ id: 'dashboard' }] },
+      ],
+      '/Users/test/Library/Application Support/orca/plugins/local.codepulse/abc123'
+    ),
+    'bwrong.codepulse'
+  )
+  assert.equal(
+    main.pickPluginKey([{ pluginKey: 'bwrong.codepulse', panels: [{ id: 'other' }] }], '/tmp'),
+    undefined
+  )
+})

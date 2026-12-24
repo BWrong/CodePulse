@@ -1,5 +1,9 @@
 // CodePulse 的 Orca worker：WakaTime 请求都在这里发（面板帧没有网络），
 // 顺便每 5 分钟把今日编码时长推到状态栏。
+import { execFile } from 'child_process'
+import { existsSync } from 'fs'
+import { homedir } from 'os'
+import { dirname, isAbsolute, join } from 'path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { PanelRequestContext } from 'orca/worker'
 import type {
@@ -17,8 +21,105 @@ const RECORDED_KEY = 'lastRecordedDate'
 /** 汇总缓存有效期：区间相对今天，过期后重拉。 */
 const SUMMARY_CACHE_TTL_MS = 60_000
 const STATUS_BAR_ID = 'today'
+const PANEL_ID = 'dashboard'
+const OPEN_COMMAND = 'openDashboard'
 const STATUS_REFRESH_MS = 5 * 60 * 1000
 const DEFAULT_MIN_PROJECT_MINUTES = 10
+
+interface PluginSummary {
+  pluginKey: string
+  status?: string
+  panels?: { id: string }[]
+}
+
+/** 优先用当前 Orca 自带的 CLI；Linux 上裸 `orca` 通常是 GNOME 屏幕阅读器。 */
+function orcaCli(): string {
+  const platform = process.platform
+  const exes = platform === 'win32' ? ['orca.exe'] : platform === 'linux' ? ['orca-ide', 'orca'] : ['orca']
+  for (const dir of [process.cwd(), dirname(process.execPath)]) {
+    for (const exe of exes) {
+      const beside = platform === 'linux' && exe === 'orca' ? [] : [join(dir, '..', 'bin', exe)]
+      for (const candidate of [join(dir, 'resources', 'bin', exe), ...beside]) {
+        if (existsSync(candidate)) {
+          return candidate
+        }
+      }
+    }
+  }
+  const named = (process.env.ORCA_CLI_COMMAND ?? '').trim()
+  if (named && !(platform === 'win32' && /\.(cmd|bat)$/i.test(named)) && (!isAbsolute(named) || existsSync(named))) {
+    return named
+  }
+  return platform === 'linux' ? 'orca-ide' : 'orca'
+}
+
+function runOrca(args: string[], timeout = 10_000): Promise<{ ok: boolean; error?: string; result?: Record<string, unknown> }> {
+  const env = process.env.HOME ? { ...process.env } : { ...process.env, HOME: homedir() }
+  return new Promise((resolve) => {
+    execFile(orcaCli(), args, { timeout, windowsHide: true, env }, (error, stdout, stderr) => {
+      try {
+        const parsed = JSON.parse(stdout) as { ok?: boolean; result?: Record<string, unknown>; error?: { message?: string } }
+        if (parsed.ok) {
+          resolve({ ok: true, result: parsed.result })
+          return
+        }
+        resolve({ ok: false, error: parsed.error?.message || stderr.trim() || error?.message || '命令执行失败' })
+      } catch {
+        resolve({ ok: false, error: stderr.trim() || error?.message || 'Orca CLI 返回无效输出' })
+      }
+    })
+  })
+}
+
+export function pickPluginKey(plugins: PluginSummary[], cwd = process.cwd()): string | undefined {
+  const matches = plugins.filter(
+    plugin =>
+      plugin.pluginKey.endsWith('.codepulse') &&
+      plugin.status !== 'disabled' &&
+      plugin.status !== 'pending' &&
+      plugin.panels?.some(panel => panel.id === PANEL_ID)
+  )
+  if (matches.length <= 1) {
+    return matches[0]?.pluginKey
+  }
+  const normalized = cwd.replace(/\\/g, '/')
+  return (
+    matches.find(plugin => normalized.includes(`/plugins/${plugin.pluginKey}/`))?.pluginKey ??
+    matches.find(plugin => plugin.status === 'running')?.pluginKey ??
+    matches[0]?.pluginKey
+  )
+}
+
+let cachedPluginKey: string | undefined
+
+async function resolvePluginKey(): Promise<string | undefined> {
+  if (cachedPluginKey) {
+    return cachedPluginKey
+  }
+  const listed = await runOrca(['plugin', 'list', '--json'], 5_000)
+  const plugins = Array.isArray(listed.result?.plugins) ? (listed.result.plugins as PluginSummary[]) : []
+  const key = pickPluginKey(plugins)
+  if (key) {
+    cachedPluginKey = key
+  }
+  return key
+}
+
+async function openPanel(orca: OrcaWorkerApi): Promise<string> {
+  const pluginKey = await resolvePluginKey()
+  if (!pluginKey) {
+    orca.log('openDashboard: pluginKey not found')
+    return '未找到已启用的 CodePulse 插件'
+  }
+  const opened = await runOrca(['plugin', 'open', pluginKey, '--panel', PANEL_ID, '--json'])
+  if (!opened.ok) {
+    cachedPluginKey = undefined
+    const reason = opened.error || '未知错误'
+    orca.log(`openDashboard failed (${pluginKey}): ${reason}`)
+    return `打开面板失败：${reason}`
+  }
+  return '已打开 CodePulse 面板'
+}
 
 type RangeDays = 7 | 30 | 90 | 180 | 365
 
@@ -229,7 +330,7 @@ async function updateStatusBar(orca: OrcaWorkerApi): Promise<void> {
         id: STATUS_BAR_ID,
         text: '未配置凭证',
         tone: 'warning',
-        tooltip: 'CodePulse：未找到 WakaTime 凭证，打开 CodePulse 面板填写',
+        tooltip: 'CodePulse：未找到 WakaTime 凭证，点击打开面板填写',
       })
       return
     }
@@ -241,7 +342,7 @@ async function updateStatusBar(orca: OrcaWorkerApi): Promise<void> {
       id: STATUS_BAR_ID,
       text: formatDuration(seconds),
       tone: 'neutral',
-      tooltip: 'CodePulse：今日编码时长，从右侧栏 CodePulse 查看详情',
+      tooltip: 'CodePulse：今日编码时长，点击打开面板',
     })
   } catch (error) {
     await orca.host.call('statusBar.update', {
@@ -309,6 +410,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { messages: await loadSummary(orca, state, true) } satisfies RequestResult
   })
 
+  orca.commands.register(OPEN_COMMAND, async () => openPanel(orca))
+
   updateStatusBar(orca)
   statusTimer = setInterval(() => updateStatusBar(orca), STATUS_REFRESH_MS)
 }
@@ -316,6 +419,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 let statusTimer: ReturnType<typeof setInterval> | undefined
 
 export function deactivate(): void {
+  cachedPluginKey = undefined
   if (statusTimer) {
     clearInterval(statusTimer)
     statusTimer = undefined

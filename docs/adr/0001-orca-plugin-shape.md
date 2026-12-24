@@ -7,11 +7,12 @@ Orca 版 CodePulse（`orca`）要回答一个问题：在一个没有状态栏�
 
 - **`trusted-worker` + HTML 面板**：WakaTime 请求只能由插件的 Node worker 发（面板帧 CSP 是
   `connect-src 'none'`），面板用 `ui: "html"`，因为 uPlot 要自己画 canvas。
-- **面板只放右侧栏，状态栏不挂点击**：`statusBarItems` 支持 `command`，但三种「点一下就到面板或网页」
-  的路都不通——Orca 没有「打开某个插件面板」的内置动作（`commands[].action` 与 `commands.run` 只有
-  14 个内置动作）、插件无法用代码选中自己的面板、`shell.openExternal` 的 `surfaces` 只有
-  `panel | editor` 且要求帧内手势（状态栏点击走的是 worker）。所以状态栏只显示今日时长，面板从右侧栏
-  图标进入，打开 WakaTime 网页的入口是面板右上角的外链按钮。
+- **面板放右侧栏，状态栏通过 Orca CLI 唤起面板**：Orca 仍无 worker 直接打开插件面板的内置 API
+  （`commands[].action` 与 `commands.run` 只有 14 个内置动作），`shell.openExternal` 的 `surfaces`
+  只有 `panel | editor` 且要求帧内手势。改用 `contributes.commands`（`openDashboard`）绑定状态栏点击，
+  在 worker 里通过 `orca plugin open <pluginKey> --panel dashboard` 打开右侧栏面板——不向用户项目目录
+  写入占位文件（兼容非 Git 目录），也不新增 `workspace:read/write` 权限。打开 WakaTime 网页的入口仍是
+  面板右上角的外链按钮。
 - **uPlot 的 JS/CSS 内联进 `src/panel.html`**：面板 CSP 的 `script-src`/`style-src` 只有
   `'unsafe-inline'`，没有 `'self'`，外链 `<script src>` 与 `<link rel=stylesheet>` 都会被拦。
 - **面板与 worker 之间沿用 VS Code 的消息协议**：面板里保留 `window 'message'` + `switch(command)`

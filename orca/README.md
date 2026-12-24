@@ -12,7 +12,8 @@ Orca 版 CodePulse：状态栏显示今日编码时长，右侧栏 CodePulse 面
   项目最小时长与「未记录项目」开关改为运行时由 worker 下发，以及只属于 Orca 的三处 UI——时间范围
   改成下拉、右上角三个按钮改成图标、新增顶部凭证输入条（面板窄，原来的 tab 和文字按钮放不下）。
 - `src/collectors/`：WakaTime 采集与聚合，与 VS Code 版逐行一致（除 api 客户端改用全局 `fetch`）。
-- 状态栏：只显示今日时长，不挂点击（Orca 没有「打开插件面板」的内置动作，`shell.openExternal` 也不对 worker 开放）；面板从右侧栏的 CodePulse 图标进入，面板右上角的外链按钮打开 WakaTime。
+- 状态栏：显示今日时长，点击通过 `openDashboard` 命令调用 `orca plugin open <pluginKey> --panel dashboard`
+  打开右侧栏 CodePulse 面板（不往项目目录写占位文件，也无需新增 `workspace:*` 权限）；面板右上角的外链按钮打开 WakaTime。
 
 ## 凭证
 

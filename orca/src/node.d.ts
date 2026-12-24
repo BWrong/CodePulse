@@ -9,6 +9,24 @@ declare module 'os' {
   export function homedir(): string
 }
 
+declare module 'path' {
+  export function dirname(p: string): string
+  export function join(...paths: string[]): string
+  export function isAbsolute(p: string): boolean
+}
+
+declare module 'child_process' {
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: { timeout?: number; windowsHide?: boolean; env?: Record<string, string | undefined> },
+    callback: (error: Error | null, stdout: string, stderr: string) => void
+  ): void
+}
+
 declare var process: {
   env: Record<string, string | undefined>
+  platform: string
+  execPath: string
+  cwd(): string
 }

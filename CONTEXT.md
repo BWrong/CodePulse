@@ -27,7 +27,7 @@
  ### Orca 插件（`orca`）
 
  - 功能与 VS Code 版对齐：状态栏今日时长、7/30/90/180/365 天趋势、项目分布、项目详情环形图、AI 统计、未记录模块（按 `showUnrecordedProjects` 开关，默认不显示）。
- - 与 VS Code 版的差异只来自宿主限制：状态栏只显示今日时长、不挂点击（Orca 没有「打开插件面板」的内置动作，`shell.openExternal` 也不对 worker 开放、还要求帧内手势），面板从右侧栏图标进入，网页链接由面板里的按钮打开；uPlot 内联进 `panel.html`（面板 CSP 没有 `'self'`）；WakaTime 请求只能在插件的 Node worker 里发（面板帧 `connect-src 'none'`）。
+ - 与 VS Code 版的差异只来自宿主限制：状态栏点击通过 `openDashboard` 命令调用 `orca plugin open <key> --panel dashboard` 打开右侧栏面板（Orca 尚无 worker 直接打开侧边栏面板的内置 API，`shell.openExternal` 也不对 worker 开放且要求帧内手势），网页链接由面板里的按钮打开；uPlot 内联进 `panel.html`（面板 CSP 没有 `'self'`）；WakaTime 请求只能在插件的 Node worker 里发（面板帧 `connect-src 'none'`）。
  - 顶部时间范围文案统一用天数：`7 天 / 30 天 / 90 天 / 180 天 / 365 天`，因为数据就是按天数截的（VS Code 版是 tab，Orca 版因为面板窄改成下拉，操作按钮也改成纯图标 + title 提示）。
  - 前端渲染逻辑与协议原样复用 VS Code 版：`panel.html` 里仍是 `window 'message'` + `switch(command)`，入口处一层 shim 把 `postMessage` 转成 `orca.plugin.request`。
  - 状态栏文案由 worker 每 5 分钟用 `statusBar.update` 推送；缺凭证时显示「未配置凭证」并在面板顶部给输入框。
