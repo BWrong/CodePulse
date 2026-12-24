@@ -19,9 +19,9 @@
       ],
       "releases": [
         {
-          "version": "1.1.7",
-          "commit": "33dbbd0b066783c1acf3e3bea2cca0870b7a9991",
-          "contentHash": "ad11de45fee92bd3ae95e3e9611048581a31b2e3636abc95fdc6f99b2640965f",
+          "version": "1.2.0",
+          "commit": "358480f37e0771a509faeacfd50799a5b4411dd3",
+          "contentHash": "4514c19f55f321edaa0f21e6616ef06eeb1d4d0e32eb76bb5b97e6b9b920ea2f",
           "execution": "trusted-worker",
           "minimumOrca": "1.4.248",
           "name": "CodePulse",
@@ -29,6 +29,10 @@
             {
               "kind": "panels",
               "name": "CodePulse"
+            },
+            {
+              "kind": "commands",
+              "name": "CodePulse: 打开统计面板"
             },
             {
               "kind": "statusBarItems",
@@ -58,8 +62,8 @@
           },
           "license": "MIT",
           "repository": "https://github.com/BWrong/CodePulse",
-          "updatedAt": "2026-11-22",
-          "changelog": "修复：项目详情的 AI 代码占比只统计新增行数，批量删除不再把比例算成人工；标题后加 ⓘ 说明算法。"
+          "updatedAt": "2026-12-25",
+          "changelog": "新增：点击 Orca 状态栏可通过 openDashboard 命令打开右侧栏统计面板（不污染项目目录，不新增权限）；VS Code 扩展版本号同步对齐至 1.2.0。"
         }
       ]
     }
